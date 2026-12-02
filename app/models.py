@@ -41,3 +41,17 @@ class AgentDecisionRecord(Base):
     order_price: Mapped[float | None] = mapped_column(Float, nullable=True)
     order_amount: Mapped[float | None] = mapped_column(Float, nullable=True)
     order_cost: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class PositionRecord(Base):
+    """Текущая позиция агента по символу (ведём сами по исполненным ордерам)."""
+
+    __tablename__ = "positions"
+
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    amount: Mapped[float] = mapped_column(Float, default=0.0)
+    avg_entry_price: Mapped[float] = mapped_column(Float, default=0.0)
+    realised_pnl: Mapped[float] = mapped_column(Float, default=0.0)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow
+    )

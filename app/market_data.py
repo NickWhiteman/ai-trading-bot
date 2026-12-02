@@ -34,7 +34,7 @@ class MarketDataService:
         positions = await self._exchange.fetch_positions()
         return AccountSnapshot(balances=balances, open_orders=open_orders, positions=positions)
 
-    async def build_agent_context(self) -> dict[str, Any]:
+    async def build_agent_context(self, position: dict | None = None) -> dict[str, Any]:
         """Компактный контекст для LLM-агента."""
         snapshot = await self.snapshot()
         account = await self.account()
@@ -57,7 +57,7 @@ class MarketDataService:
         ohlcv = snapshot.ohlcv or []
         candles = ohlcv[-30:] if len(ohlcv) > 30 else ohlcv
 
-        return {
+        context = {
             "symbol": settings.trading_symbol,
             "base_currency": base,
             "quote_currency": quote,
@@ -89,6 +89,9 @@ class MarketDataService:
                 for p in account.positions
             ],
         }
+        if position:
+            context["position"] = position
+        return context
 
     @staticmethod
     def _safe_float(balances: dict[str, Any], currency: str, field: str) -> float:

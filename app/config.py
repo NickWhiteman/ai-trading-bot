@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     min_order_notional: float = 1.0
     require_available_balance: bool = True
     agent_cooldown_seconds: float = 30.0
+    agent_loop_interval_seconds: float = 10.0
     allowed_order_types: str = "market,limit"
     max_limit_price_deviation: float = 0.05
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 import logging
 from contextlib import asynccontextmanager
 
+from typing import Literal
+
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
@@ -16,7 +18,7 @@ from app.llm import LLMClient
 from app.market_data import MarketDataService
 from app.repository import decision_to_dict, list_decisions
 from app.risk import RiskManager
-from app.schemas import AccountSnapshot, CycleReport, MarketSnapshot
+from app.schemas import AccountSnapshot, CycleReport, LoopStatus, MarketSnapshot
 
 logging.basicConfig(
     level=getattr(logging, settings.log_level.upper(), logging.INFO),
@@ -106,15 +108,31 @@ async def agent_decide(request: Request) -> dict:
     }
 
 
-@app.post("/agent/run", response_model=CycleReport)
-async def agent_run(request: Request) -> CycleReport:
-    """Полный цикл: данные -> LLM -> риск -> исполнение ордера."""
+@app.post("/agent/run")
+async def agent_run(
+    request: Request, mode: Literal["loop", "once"] = "loop"
+) -> CycleReport | LoopStatus:
+    """mode=loop — запустить автономный цикл; mode=once — один полный цикл."""
     if not settings.has_llm_credentials:
         raise HTTPException(status_code=503, detail="LLM API key не настроен")
     _exchange_ready(request)
     if not settings.has_okx_credentials:
         raise HTTPException(status_code=503, detail="API-ключи OKX не настроены")
-    return await request.app.state.agent.run_cycle(execute=True)
+    if mode == "once":
+        return await request.app.state.agent.run_cycle(execute=True)
+    return await request.app.state.agent.start_loop()
+
+
+@app.post("/agent/stop", response_model=LoopStatus)
+async def agent_stop(request: Request) -> LoopStatus:
+    """Остановить автономный цикл."""
+    return await request.app.state.agent.stop_loop()
+
+
+@app.get("/agent/status", response_model=LoopStatus)
+async def agent_status(request: Request) -> LoopStatus:
+    """Состояние автономного цикла."""
+    return request.app.state.agent.loop_status()
 
 
 @app.get("/decisions")

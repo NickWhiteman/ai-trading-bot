@@ -6,7 +6,8 @@ from typing import Any
 from sqlalchemy import desc, select
 
 from app.db import db_session
-from app.models import AgentDecisionRecord
+from app.models import AgentDecisionRecord, PositionRecord
+from app.position import PositionState
 
 
 def save_decision(record: AgentDecisionRecord) -> AgentDecisionRecord:
@@ -45,3 +46,28 @@ def decision_to_dict(record: AgentDecisionRecord) -> dict[str, Any]:
         "order_amount": record.order_amount,
         "order_cost": record.order_cost,
     }
+
+
+# ---------- Позиция ----------
+
+def get_position(symbol: str) -> PositionState | None:
+    with db_session() as session:
+        record = session.get(PositionRecord, symbol)
+        if record is None:
+            return None
+        return PositionState(
+            amount=record.amount,
+            avg_entry_price=record.avg_entry_price,
+            realised_pnl=record.realised_pnl,
+        )
+
+
+def save_position(symbol: str, position: PositionState) -> None:
+    with db_session() as session:
+        record = session.get(PositionRecord, symbol)
+        if record is None:
+            record = PositionRecord(symbol=symbol)
+            session.add(record)
+        record.amount = position.amount
+        record.avg_entry_price = position.avg_entry_price
+        record.realised_pnl = position.realised_pnl

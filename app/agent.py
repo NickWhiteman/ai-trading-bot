@@ -1,6 +1,7 @@
 """Торговый агент: данные -> LLM -> риск -> исполнение -> журнал."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from datetime import datetime, timezone
@@ -11,9 +12,10 @@ from app.executor import OrderExecutor
 from app.llm import LLMClient
 from app.market_data import MarketDataService
 from app.models import AgentDecisionRecord
-from app.repository import save_decision
+from app.position import PositionState, apply_fill, position_to_context
+from app.repository import get_position, save_decision, save_position
 from app.risk import MarketState, RiskManager
-from app.schemas import AgentDecision, CycleReport
+from app.schemas import AgentDecision, CycleReport, LoopStatus
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +35,10 @@ class TradingAgent:
         self._risk = risk
         self._executor = executor
         self._last_executed_at: float = 0.0
+        self._loop_task: asyncio.Task | None = None
+        self._stop_event: asyncio.Event | None = None
+        self._cycles_completed: int = 0
+        self._last_report: CycleReport | None = None
 
     async def decide_only(self) -> tuple[AgentDecision, dict]:
         """Только решение LLM без исполнения (режим dry-run)."""
@@ -52,6 +58,10 @@ class TradingAgent:
 
         try:
             context = await self._market_data.build_agent_context()
+            position = self._load_position(context)
+            context["position"] = position_to_context(
+                position, float((context.get("ticker") or {}).get("last") or 0.0)
+            )
             report.market_snapshot = context
 
             decision, raw = await self._llm.decide(context)
@@ -76,6 +86,7 @@ class TradingAgent:
                         report.executed = True
                         report.order = order
                         self._last_executed_at = time.monotonic()
+                        self._apply_order_to_position(position, decision, order)
                     except Exception as exc:  # noqa: BLE001 — фиксируем в отчёте
                         logger.exception("Ошибка исполнения ордера")
                         report.error = str(exc)
@@ -145,4 +156,91 @@ class TradingAgent:
             base_free=bal(base, "free"),
             base_total=bal(base, "total"),
             quote_free=bal(quote, "free"),
+        )
+
+    # ---------- Позиция ----------
+
+    def _load_position(self, context: dict) -> PositionState:
+        """Загружает позицию из БД, при первом старте синхронизирует с балансом биржи."""
+        position = get_position(settings.trading_symbol)
+        if position is not None:
+            return position
+
+        balances = context.get("balances") or {}
+        try:
+            base_total = float(
+                (balances.get(settings.base_currency) or {}).get("total") or 0.0
+            )
+        except (TypeError, ValueError):
+            base_total = 0.0
+        if base_total <= 0:
+            return PositionState()
+
+        last_price = float((context.get("ticker") or {}).get("last") or 0.0)
+        position = PositionState(amount=base_total, avg_entry_price=last_price)
+        save_position(settings.trading_symbol, position)
+        logger.info("Позиция синхронизирована с балансом: %s %s", base_total, settings.base_currency)
+        return position
+
+    def _apply_order_to_position(
+        self, position: PositionState, decision: AgentDecision, order: dict
+    ) -> None:
+        try:
+            filled = float(order.get("filled") or order.get("amount") or 0.0)
+            price = float(order.get("average") or order.get("price") or 0.0)
+            if filled <= 0 or price <= 0:
+                return
+            updated = apply_fill(position, decision.action.lower(), filled, price)
+            save_position(settings.trading_symbol, updated)
+            logger.info(
+                "Позиция обновлена: amount=%s avg=%s realised_pnl=%s",
+                updated.amount,
+                updated.avg_entry_price,
+                updated.realised_pnl,
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("Не удалось обновить позицию")
+
+    # ---------- Автономный цикл ----------
+
+    async def start_loop(self) -> LoopStatus:
+        if self._loop_task is not None and not self._loop_task.done():
+            return self.loop_status()
+        self._stop_event = asyncio.Event()
+        self._cycles_completed = 0
+        self._last_report = None
+        self._loop_task = asyncio.create_task(self._run_loop())
+        logger.info(
+            "Автономный цикл запущен, интервал %.1f сек",
+            settings.agent_loop_interval_seconds,
+        )
+        return self.loop_status()
+
+    async def _run_loop(self) -> None:
+        assert self._stop_event is not None
+        while not self._stop_event.is_set():
+            self._last_report = await self.run_cycle(execute=True)
+            self._cycles_completed += 1
+            try:
+                await asyncio.wait_for(
+                    self._stop_event.wait(),
+                    timeout=settings.agent_loop_interval_seconds,
+                )
+            except asyncio.TimeoutError:
+                pass
+
+    async def stop_loop(self) -> LoopStatus:
+        if self._loop_task is not None and not self._loop_task.done():
+            self._stop_event.set()
+            await self._loop_task
+        logger.info("Автономный цикл остановлен")
+        return self.loop_status()
+
+    def loop_status(self) -> LoopStatus:
+        running = self._loop_task is not None and not self._loop_task.done()
+        return LoopStatus(
+            running=running,
+            interval_seconds=settings.agent_loop_interval_seconds,
+            cycles_completed=self._cycles_completed,
+            last_report=self._last_report,
         )

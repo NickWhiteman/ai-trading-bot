@@ -69,3 +69,12 @@ class AccountSnapshot(BaseModel):
     balances: dict[str, Any]
     open_orders: list[dict[str, Any]]
     positions: list[dict[str, Any]]
+
+
+class LoopStatus(BaseModel):
+    """Состояние автономного цикла агента."""
+
+    running: bool
+    interval_seconds: float
+    cycles_completed: int = 0
+    last_report: CycleReport | None = None
