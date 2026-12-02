@@ -50,8 +50,8 @@ class MarketDataService:
 
         # Компактный стакан: топ-5 уровней
         orderbook = snapshot.orderbook or {}
-        bids = [[p, a] for p, a in (orderbook.get("bids") or [])[:5]]
-        asks = [[p, a] for p, a in (orderbook.get("asks") or [])[:5]]
+        bids = [[level[0], level[1]] for level in (orderbook.get("bids") or [])[:5]]
+        asks = [[level[0], level[1]] for level in (orderbook.get("asks") or [])[:5]]
 
         # Свечи: последние N в читаемом виде [ts, open, high, low, close, volume]
         ohlcv = snapshot.ohlcv or []

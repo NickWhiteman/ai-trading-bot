@@ -15,7 +15,9 @@ class AgentDecision(BaseModel):
     action: Literal["BUY", "SELL", "HOLD"] = Field(
         description="BUY — купить базовый актив, SELL — продать, HOLD — ничего не делать"
     )
-    order_type: Literal["market", "limit"] = "market"
+    order_type: Literal["market", "limit"] | None = Field(
+        default="market", description="Тип ордера: market или limit. Для HOLD может быть null"
+    )
     amount: float | None = Field(
         default=None, description="Количество базового актива (например, BTC). Для market-ордера обязательно"
     )

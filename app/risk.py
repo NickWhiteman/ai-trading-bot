@@ -31,6 +31,9 @@ class RiskManager:
         if decision.action == "HOLD":
             return RiskEvaluation(approved=True)
 
+        if decision.order_type is None:
+            return RiskEvaluation(approved=False, reason="Тип ордера (order_type) не указан")
+
         if decision.order_type not in settings.allowed_order_types_set:
             return RiskEvaluation(
                 approved=False, reason=f"Тип ордера {decision.order_type!r} запрещён"

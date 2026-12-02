@@ -23,7 +23,7 @@ SYSTEM_PROMPT = f"""Ты — торговый агент, управляющий
 Формат ответа:
 {{"action": "BUY" | "SELL" | "HOLD", "order_type": "market" | "limit", "amount": <число или null>, "limit_price": <число или null>, "confidence": <0.0-1.0>, "reasoning": "<краткое обоснование>"}}
 
-Для HOLD: amount и limit_price должны быть null.
+Для HOLD: amount и limit_price должны быть null, order_type можно указать "market".
 Для market: limit_price должно быть null.
 Для limit: amount и limit_price обязательны.
 """

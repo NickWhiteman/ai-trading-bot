@@ -61,7 +61,7 @@ class TradingAgent:
             market = self._market_state_from_context(context)
             evaluation = self._risk.evaluate(decision, market)
             report.approved = evaluation.approved
-            report.reject_reason = evaluation.reject_reason
+            report.reject_reason = evaluation.reason
 
             if execute and evaluation.approved and decision.action != "HOLD":
                 cooldown_left = self._cooldown_left()
