@@ -233,9 +233,14 @@ class TradingAgent:
                 pass
 
     async def stop_loop(self) -> LoopStatus:
-        if self._loop_task is not None and not self._loop_task.done():
-            self._stop_event.set()
-            await self._loop_task
+        task = self._loop_task
+        if task is not None and not task.done():
+            if self._stop_event is not None:
+                self._stop_event.set()
+            try:
+                await task
+            except asyncio.CancelledError:
+                logger.info("Цикл был отменён при остановке")
         logger.info("Автономный цикл остановлен")
         return self.loop_status()
 
