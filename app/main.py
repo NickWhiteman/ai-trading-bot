@@ -55,6 +55,7 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    await app.state.agent.stop_loop()
     await llm.__aexit__(None, None, None)
     await exchange.__aexit__(None, None, None)
 

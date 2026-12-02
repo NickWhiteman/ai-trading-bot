@@ -93,6 +93,9 @@ class TradingAgent:
 
             self._persist(report)
             return report
+        except asyncio.CancelledError:
+            # Отмена задачи (остановка сервера/цикла) — не ошибка торговли.
+            raise
         except Exception as exc:  # noqa: BLE001 — отчёт всегда должен вернуться
             logger.exception("Ошибка торгового цикла")
             report.error = str(exc)
