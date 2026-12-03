@@ -154,11 +154,18 @@ class TradingAgent:
             except (TypeError, ValueError):
                 return 0.0
 
+        position = context.get("position") or {}
+        try:
+            position_amount = float(position.get("amount") or 0.0)
+        except (TypeError, ValueError):
+            position_amount = 0.0
+
         return MarketState(
             last_price=float(ticker.get("last") or 0.0),
             base_free=bal(base, "free"),
             base_total=bal(base, "total"),
             quote_free=bal(quote, "free"),
+            position_amount=position_amount,
         )
 
     # ---------- Позиция ----------

@@ -24,6 +24,7 @@ class MarketState:
     base_free: float
     base_total: float
     quote_free: float
+    position_amount: float = 0.0  # наша позиция из БД (источник истины)
 
 
 class RiskManager:
@@ -85,6 +86,15 @@ class RiskManager:
                     f"выше лимита {settings.max_position_notional} {settings.quote_currency}",
                 )
         else:  # SELL
+            if market.position_amount <= 0:
+                return RiskEvaluation(
+                    approved=False, reason="Нет открытой позиции — продавать нечего"
+                )
+            if amount > market.position_amount:
+                return RiskEvaluation(
+                    approved=False,
+                    reason=f"Продажа {amount} больше открытой позиции {market.position_amount}",
+                )
             if settings.require_available_balance and amount > market.base_free:
                 return RiskEvaluation(
                     approved=False,

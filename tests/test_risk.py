@@ -24,7 +24,13 @@ def _isolate_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def market() -> MarketState:
-    return MarketState(last_price=100.0, base_free=1.0, base_total=1.0, quote_free=1000.0)
+    return MarketState(
+        last_price=100.0,
+        base_free=1.0,
+        base_total=1.0,
+        quote_free=1000.0,
+        position_amount=1.0,
+    )
 
 
 @pytest.fixture
@@ -51,12 +57,24 @@ def test_order_too_large_rejected(risk: RiskManager, market: MarketState) -> Non
     assert "лимита" in (result.reason or "")
 
 
-def test_sell_more_than_balance_rejected(risk: RiskManager) -> None:
-    market = MarketState(last_price=100.0, base_free=0.1, base_total=0.1, quote_free=1000.0)
+def test_sell_more_than_position_rejected(risk: RiskManager) -> None:
+    market = MarketState(
+        last_price=100.0, base_free=0.1, base_total=0.1, quote_free=1000.0, position_amount=0.1
+    )
     decision = AgentDecision(action="SELL", order_type="market", amount=0.5)
     result = risk.evaluate(decision, market)
     assert result.approved is False
-    assert "Недостаточно" in (result.reason or "")
+    assert "больше открытой позиции" in (result.reason or "")
+
+
+def test_sell_without_position_rejected(risk: RiskManager) -> None:
+    market = MarketState(
+        last_price=100.0, base_free=0.0, base_total=0.0, quote_free=1000.0, position_amount=0.0
+    )
+    decision = AgentDecision(action="SELL", order_type="market", amount=0.1)
+    result = risk.evaluate(decision, market)
+    assert result.approved is False
+    assert "Нет открытой позиции" in (result.reason or "")
 
 
 def test_limit_price_far_from_market_rejected(risk: RiskManager, market: MarketState) -> None:
